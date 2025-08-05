@@ -1,0 +1,36 @@
+# fastAPI后端专用忽略文件
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.pyc
+
+# 虚拟环境
+venv/
+env/
+ENV/
+.venv/
+.ENV/
+
+# 数据库
+*.sqlite3
+*.db
+
+# IDE配置
+.vscode/
+.idea/
+*.sublime-workspace
+*.sublime-project
+
+# 日志文件
+*.log
+
+# 系统文件
+.DS_Store
+Thumbs.db
+
+# 其他
+*.bak
+*.swp
