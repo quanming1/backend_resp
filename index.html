@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="zh">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>聊天API测试</title>
+    <style>
+        body {
+            font-family: 'PingFang SC', 'Microsoft YaHei', sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+
+        .chat-container {
+            display: flex;
+            flex-direction: column;
+            height: 80vh;
+        }
+
+        .chat-messages {
+            flex: 1;
+            border: 1px solid #ccc;
+            border-radius: 5px;
+            padding: 15px;
+            margin-bottom: 15px;
+            overflow-y: auto;
+            background-color: #f9f9f9;
+        }
+
+        .message {
+            margin-bottom: 10px;
+            padding: 8px 12px;
+            border-radius: 18px;
+            max-width: 80%;
+            word-break: break-word;
+        }
+
+        .user-message {
+            background-color: #dcf8c6;
+            align-self: flex-end;
+            margin-left: auto;
+        }
+
+        .assistant-message {
+            background-color: white;
+            border: 1px solid #e0e0e0;
+        }
+
+        .input-area {
+            display: flex;
+            gap: 10px;
+        }
+
+        #message-input {
+            flex: 1;
+            padding: 10px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+        }
+
+        #session-id {
+            width: 150px;
+            padding: 10px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+        }
+
+        button {
+            padding: 10px 15px;
+            background-color: #4CAF50;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+
+        button:hover {
+            background-color: #45a049;
+        }
+    </style>
+</head>
+
+<body>
+    <h1>聊天API测试</h1>
+
+    <div class="chat-container">
+        <div class="chat-messages" id="chat-messages"></div>
+
+        <div class="input-area">
+            <input type="text" id="session-id" placeholder="会话ID" value="test-session">
+            <input type="text" id="message-input" placeholder="请输入消息...">
+            <button id="send-button">发送</button>
+            <button id="get-history-button">获取聊天记录</button>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const chatMessages = document.getElementById('chat-messages');
+            const messageInput = document.getElementById('message-input');
+            const sessionIdInput = document.getElementById('session-id');
+            const sendButton = document.getElementById('send-button');
+            const getHistoryButton = document.getElementById('get-history-button');
+
+            // 添加消息到聊天区域
+            function addMessage(content, isUser = false) {
+                const messageElement = document.createElement('div');
+                messageElement.classList.add('message');
+                messageElement.classList.add(isUser ? 'user-message' : 'assistant-message');
+                messageElement.textContent = content;
+                chatMessages.appendChild(messageElement);
+                chatMessages.scrollTop = chatMessages.scrollHeight;
+            }
+
+            // 发送消息并处理流式响应
+            async function sendMessage() {
+                const message = messageInput.value.trim();
+                const sessionId = sessionIdInput.value.trim();
+
+                if (!message || !sessionId) {
+                    alert('请输入消息和会话ID');
+                    return;
+                }
+
+                // 显示用户消息
+                addMessage(message, true);
+
+                // 清空输入框
+                messageInput.value = '';
+
+                // 创建一个新的空消息元素用于显示流式响应
+                const responseElement = document.createElement('div');
+                responseElement.classList.add('message', 'assistant-message');
+                responseElement.textContent = '';
+                chatMessages.appendChild(responseElement);
+
+                try {
+                    // 发送请求
+                    console.log('发送到接口:', 'http://localhost:3000/api/chat'); // 调试日志：确认请求地址
+                    const response = await fetch('http://localhost:3000/api/chat', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                        },
+                        body: JSON.stringify({
+                            session_id: sessionId,
+                            message: message
+                        })
+                    });
+
+                    // 处理SSE流式响应
+                    const reader = response.body.getReader();
+                    const decoder = new TextDecoder();
+                    let buffer = '';
+
+                    while (true) {
+                        const { done, value } = await reader.read();
+                        if (done) break;
+
+                        buffer += decoder.decode(value, { stream: true });
+
+                        // 处理SSE格式数据
+                        const lines = buffer.split('\n\n');
+                        buffer = lines.pop() || '';
+
+                        for (const line of lines) {
+                            if (line.startsWith('data:')) {
+                                try {
+                                    const data = JSON.parse(line.substring(5));
+                                    if (data.content) {
+                                        // 更新响应元素内容
+                                        responseElement.textContent += data.content;
+                                        chatMessages.scrollTop = chatMessages.scrollHeight;
+                                    }
+                                } catch (e) {
+                                    console.error('解析SSE数据失败:', e);
+                                }
+                            }
+                        }
+                    }
+                } catch (error) {
+                    console.error('请求失败:', error);
+                    responseElement.textContent = '请求失败: ' + error.message;
+                }
+            }
+
+            // 获取聊天记录
+            async function getChatHistory() {
+                const sessionId = sessionIdInput.value.trim();
+
+                if (!sessionId) {
+                    alert('请输入会话ID');
+                    return;
+                }
+
+                try {
+                    console.log('获取聊天记录:', 'http://localhost:3000/api/chat?session_id=' + sessionId); // 调试日志：确认请求地址
+                    const response = await fetch('http://localhost:3000/api/chat?session_id=' + sessionId, {
+                        method: 'GET',
+                        headers: {
+                            'Content-Type': 'application/json',
+                        }
+                    });
+
+                    const result = await response.json();
+                    console.log('聊天记录响应:', result); // 调试日志：打印响应数据
+
+                    if (result.code === 0) { // 修改：使用 code === 0 判断成功
+                        // 清空当前聊天记录
+                        chatMessages.innerHTML = '';
+
+                        // 显示获取到的聊天记录
+                        if (Array.isArray(result.data)) {
+                            // 返回的是数组格式的聊天记录，每个元素是 ChatModel
+                            result.data.forEach(chat => {
+                                // ChatModel 结构：{ message_id, role, content, created_at, owner_id }
+                                if (chat.role && chat.content) {
+                                    const isUser = chat.role === 'user';
+                                    addMessage(chat.content, isUser);
+                                }
+                            });
+                        } else if (typeof result.data === 'string') {
+                            // 如果返回的是字符串（错误消息）
+                            addMessage(result.data, false);
+                        } else {
+                            // 其他情况
+                            addMessage('暂无聊天记录', false);
+                        }
+                    } else {
+                        addMessage('获取失败: ' + (result.message || '未知错误'), false);
+                    }
+                } catch (error) {
+                    console.error('获取聊天记录失败:', error);
+                    addMessage('获取聊天记录失败: ' + error.message, false);
+                }
+            }
+
+            // 绑定发送按钮事件
+            sendButton.addEventListener('click', sendMessage);
+
+            // 绑定获取聊天记录按钮事件
+            getHistoryButton.addEventListener('click', getChatHistory);
+
+            // 绑定回车键发送
+            messageInput.addEventListener('keypress', (e) => {
+                if (e.key === 'Enter') {
+                    sendMessage();
+                }
+            });
+        });
+    </script>
+</body>
+
+</html>
